@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=DockView
+GenericName=Docker Engine Manager
+Comment=Native Ubuntu graphical manager for local Docker Engine
+Exec=/usr/bin/dockview
+Icon=dockview
+Terminal=false
+Categories=Development;System;Utility;
+StartupNotify=true
+Keywords=docker;containers;images;volumes;compose;

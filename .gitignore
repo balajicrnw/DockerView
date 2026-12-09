@@ -1,0 +1,6 @@
+build/
+cmake-build-*/
+*.deb
+*.AppImage
+.cache/
+compile_commands.json
