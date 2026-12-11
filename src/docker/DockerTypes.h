@@ -84,7 +84,8 @@ struct NetworkSummary {
 struct LogLine {
     QString stream;    // "stdout" | "stderr" | "system"
     QString timestamp; // ISO or formatted timestamp if present
-    QString text;
+    QString text;      // Plain text (ANSI codes stripped)
+    QString richText;  // HTML-formatted text with ANSI colors & styles
 };
 
 } // namespace Docker

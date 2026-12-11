@@ -1,5 +1,6 @@
 #include "LogStreamService.h"
 
+#include <QRegularExpression>
 #include <QtEndian>
 
 LogStreamService::LogStreamService(DockerApiClient *api, QObject *parent)
@@ -79,6 +80,111 @@ void LogStreamService::startStreaming(const QString &containerId, const QString 
     });
 }
 
+QString LogStreamService::stripAnsi(const QString &input)
+{
+    static const QRegularExpression ansiRe(QStringLiteral("\\x1B\\[[0-9;?]*[ -/]*[@-~]|\\x1B\\][^\\x07]*\\x07"));
+    QString clean = input;
+    clean.remove(ansiRe);
+    return clean;
+}
+
+QString LogStreamService::ansiToHtml(const QString &input, const QString &defaultColor)
+{
+    static const QRegularExpression sgrRe(QStringLiteral("\\x1B\\[([0-9;]*)m"));
+    static const QRegularExpression otherAnsiRe(QStringLiteral("\\x1B\\[[0-9;?]*[ -/]*[@-~]|\\x1B\\][^\\x07]*\\x07"));
+
+    auto colorForCode = [](int code) -> QString {
+        switch (code) {
+        case 30: return QStringLiteral("#6E7681");
+        case 31: return QStringLiteral("#EF4444");
+        case 32: return QStringLiteral("#22C55E");
+        case 33: return QStringLiteral("#F59E0B");
+        case 34: return QStringLiteral("#60A5FA");
+        case 35: return QStringLiteral("#C084FC");
+        case 36: return QStringLiteral("#22D3EE");
+        case 37: return QStringLiteral("#E6EDF3");
+        case 90: return QStringLiteral("#8B949E");
+        case 91: return QStringLiteral("#F87171");
+        case 92: return QStringLiteral("#4ADE80");
+        case 93: return QStringLiteral("#FBBF24");
+        case 94: return QStringLiteral("#93C5FD");
+        case 95: return QStringLiteral("#E879F9");
+        case 96: return QStringLiteral("#67E8F9");
+        case 97: return QStringLiteral("#FFFFFF");
+        default: return QString();
+        }
+    };
+
+    QString out;
+    out.reserve(input.size() * 2);
+
+    bool bold = false;
+    bool dim = false;
+    QString fgColor;
+
+    auto appendEscapedSegment = [&](const QString &seg) {
+        QString cleaned = seg;
+        cleaned.remove(otherAnsiRe);
+        if (cleaned.isEmpty()) {
+            return;
+        }
+        const QString escaped = cleaned.toHtmlEscaped().replace(QLatin1Char(' '), QStringLiteral("&nbsp;"));
+        const QString effectiveColor = !fgColor.isEmpty() ? fgColor : (dim ? QStringLiteral("#6E7681") : defaultColor);
+        if (bold || dim || !fgColor.isEmpty()) {
+            QString style = QStringLiteral("color:%1;").arg(effectiveColor);
+            if (bold) {
+                style += QStringLiteral("font-weight:700;");
+            }
+            out += QStringLiteral("<span style=\"%1\">%2</span>").arg(style, escaped);
+        } else {
+            out += escaped;
+        }
+    };
+
+    int lastPos = 0;
+    QRegularExpressionMatchIterator it = sgrRe.globalMatch(input);
+    while (it.hasNext()) {
+        const QRegularExpressionMatch match = it.next();
+        if (match.capturedStart() > lastPos) {
+            appendEscapedSegment(input.mid(lastPos, match.capturedStart() - lastPos));
+        }
+
+        const QString params = match.captured(1);
+        const QStringList codes = params.isEmpty() ? QStringList{QStringLiteral("0")} : params.split(QLatin1Char(';'));
+        for (const QString &cStr : codes) {
+            bool ok = false;
+            const int code = cStr.toInt(&ok);
+            if (!ok) continue;
+            if (code == 0) {
+                bold = false;
+                dim = false;
+                fgColor.clear();
+            } else if (code == 1) {
+                bold = true;
+            } else if (code == 2) {
+                dim = true;
+            } else if (code == 22) {
+                bold = false;
+                dim = false;
+            } else if (code == 39) {
+                fgColor.clear();
+            } else {
+                const QString col = colorForCode(code);
+                if (!col.isEmpty()) {
+                    fgColor = col;
+                }
+            }
+        }
+        lastPos = match.capturedEnd();
+    }
+
+    if (lastPos < input.size()) {
+        appendEscapedSegment(input.mid(lastPos));
+    }
+
+    return out;
+}
+
 Docker::LogLine LogStreamService::parseLogTextLine(const QString &stream, const QString &rawLine)
 {
     Docker::LogLine line;
@@ -88,14 +194,21 @@ Docker::LogLine LogStreamService::parseLogTextLine(const QString &stream, const 
         trimmed.chop(1);
     }
 
+    QString bodyRaw;
     // Docker timestamps look like: 2026-12-09T07:30:00.123456789Z <message>
     const int spaceIdx = trimmed.indexOf(QLatin1Char(' '));
     if (spaceIdx >= 20 && trimmed.at(4) == QLatin1Char('-') && trimmed.at(10) == QLatin1Char('T')) {
         line.timestamp = trimmed.left(19).replace(QLatin1Char('T'), QLatin1Char(' '));
-        line.text = trimmed.mid(spaceIdx + 1);
+        bodyRaw = trimmed.mid(spaceIdx + 1);
     } else {
-        line.text = trimmed;
+        bodyRaw = trimmed;
     }
+
+    line.text = stripAnsi(bodyRaw);
+    const QString defaultColor = (stream == QStringLiteral("stderr"))
+                                     ? QStringLiteral("#FCA5A5")
+                                     : QStringLiteral("#E6EDF3");
+    line.richText = ansiToHtml(bodyRaw, defaultColor);
     return line;
 }
 

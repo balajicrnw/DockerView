@@ -41,6 +41,7 @@ QVariant LogListModel::data(const QModelIndex &index, int role) const
     case TimestampRole: return item.line.timestamp;
     case TextRole: return item.line.text;
     case FormattedRole: return formatLine(item.line);
+    case RichFormattedRole: return formatRichLine(item.line);
     case SelectedRole: return m_selectedIndices.contains(item.seq);
     default: return {};
     }
@@ -54,6 +55,7 @@ QHash<int, QByteArray> LogListModel::roleNames() const
         {TimestampRole, "timestamp"},
         {TextRole, "text"},
         {FormattedRole, "formatted"},
+        {RichFormattedRole, "richFormatted"},
         {SelectedRole, "selected"}
     };
 }
@@ -120,7 +122,7 @@ void LogListModel::setShowTimestamps(bool s)
     m_showTimestamps = s;
     emit filterChanged();
     if (!m_visibleLines.isEmpty()) {
-        emit dataChanged(index(0), index(m_visibleLines.size() - 1), {FormattedRole});
+        emit dataChanged(index(0), index(m_visibleLines.size() - 1), {FormattedRole, RichFormattedRole});
     }
 }
 
@@ -236,6 +238,16 @@ QString LogListModel::formatLine(const Docker::LogLine &line) const
         return QStringLiteral("[%1] %2").arg(line.timestamp, line.text);
     }
     return line.text;
+}
+
+QString LogListModel::formatRichLine(const Docker::LogLine &line) const
+{
+    const QString body = line.richText.isEmpty() ? line.text.toHtmlEscaped() : line.richText;
+    if (m_showTimestamps && !line.timestamp.isEmpty()) {
+        return QStringLiteral("<span style=\"color:#6E7681;\">[%1]</span> %2")
+            .arg(line.timestamp.toHtmlEscaped(), body);
+    }
+    return body;
 }
 
 void LogListModel::rebuildVisible()

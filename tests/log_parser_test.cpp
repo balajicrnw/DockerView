@@ -50,6 +50,20 @@ private slots:
         QCOMPARE(model.totalBuffered(), LogListModel::MaxBufferedLines);
         QCOMPARE(model.rowCount(), LogListModel::MaxBufferedLines);
     }
+
+    void convertsAnsiColorsToRichHtmlAndPlainText()
+    {
+        const QString raw = QStringLiteral("2026-12-11T07:18:32.095Z \x1B[32m\x1B[1minfo\x1B[0m \x1B[36mduration_ms\x1B[0m=\x1B[35m33.47\x1B[0m");
+        const Docker::LogLine parsed = LogStreamService::parseLogTextLine(QStringLiteral("stdout"), raw);
+
+        QCOMPARE(parsed.timestamp, QStringLiteral("2026-12-11 07:18:32"));
+        QCOMPARE(parsed.text, QStringLiteral("info duration_ms=33.47"));
+        QVERIFY(!parsed.richText.contains(QStringLiteral("[32m")));
+        QVERIFY(parsed.richText.contains(QStringLiteral("#22C55E")));
+        QVERIFY(parsed.richText.contains(QStringLiteral("font-weight:700")));
+        QVERIFY(parsed.richText.contains(QStringLiteral("#22D3EE")));
+        QVERIFY(parsed.richText.contains(QStringLiteral("#C084FC")));
+    }
 };
 
 QTEST_MAIN(LogParserTest)

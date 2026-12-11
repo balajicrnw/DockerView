@@ -307,7 +307,7 @@ Item {
                 delegate: Rectangle {
                     required property int index
                     required property string stream
-                    required property string formatted
+                    required property string richFormatted
                     required property bool selected
 
                     width: logListView.width
@@ -321,7 +321,8 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.leftMargin: 6
                         anchors.rightMargin: 6
-                        text: formatted
+                        text: richFormatted
+                        textFormat: Text.RichText
                         color: stream === "stderr" ? "#FCA5A5" : Theme.textPrimary
                         font.family: Theme.monoFont
                         font.pixelSize: 12

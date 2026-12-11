@@ -31,6 +31,7 @@ public:
         TimestampRole,
         TextRole,
         FormattedRole,
+        RichFormattedRole,
         SelectedRole
     };
 
@@ -88,6 +89,7 @@ private:
 
     bool matchesFilter(const Docker::LogLine &line) const;
     QString formatLine(const Docker::LogLine &line) const;
+    QString formatRichLine(const Docker::LogLine &line) const;
     void rebuildVisible();
 
     LogStreamService *m_streamService = nullptr;

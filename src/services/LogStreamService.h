@@ -20,6 +20,8 @@ public:
 
     static QVector<Docker::LogLine> demuxDockerStream(QByteArray &buffer, bool assumeRaw = false);
     static Docker::LogLine parseLogTextLine(const QString &stream, const QString &rawLine);
+    static QString stripAnsi(const QString &input);
+    static QString ansiToHtml(const QString &input, const QString &defaultColor = QStringLiteral("#E6EDF3"));
 
 signals:
     void linesReceived(const QVector<Docker::LogLine> &lines);
